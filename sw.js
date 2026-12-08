@@ -1,15 +1,19 @@
-// Blackpide app: keeps the app shell available offline. Data (data.enc) is always fetched fresh
-// by the page itself and cached encrypted in localStorage, so it is never stored here.
-const CACHE = "blackpide-v8";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
-self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+// Blackpide app shell for offline use. Always asks the network first and bypasses the browser's
+// HTTP cache, so a new version reaches the phone on the next open. Encrypted data is fetched by the page.
+const CACHE = "blackpide-v9";
+const SHELL = ["./", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: "reload" })).then(r => c.put(u, r)).catch(() => {})))).then(() => self.skipWaiting()));
+});
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== "bp-docs").map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin || !u.pathname.startsWith("/blackpide/") || u.pathname.endsWith("data.enc")) return;
-  // network first (so updates arrive), cache as fallback when offline
-  e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
-    .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match("./index.html"))));
+  if (e.request.method !== "GET" || u.origin !== location.origin || !u.pathname.startsWith("/blackpide/")) return;
+  if (/\.(enc|bin)$/.test(u.pathname) || u.pathname.endsWith("version.txt")) return;
+  const isPage = e.request.mode === "navigate" || u.pathname.endsWith("/") || u.pathname.endsWith(".html");
+  const net = fetch(isPage ? new Request(u.origin + u.pathname, { cache: "no-store" }) : e.request);
+  e.respondWith(net.then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(isPage ? "./" : e.request, copy)); } return r; })
+    .catch(() => caches.match(isPage ? "./" : e.request, { ignoreSearch: true }).then(r => r || caches.match("./"))));
 });

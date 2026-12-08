@@ -749,6 +749,12 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&RAW&&$("ap
 window.ReactNativeWebView={postMessage(s){const m=JSON.parse(s);
   if(m.t==="open"){if(/^(tel|mailto):/.test(m.url))location.href=m.url;else window.open(m.url,"_blank","noopener")}
   else if(m.t==="refresh")refresh();else if(m.t==="doc")openDoc(m.id);else if(m.t==="lock")lockNow()}};
+
+/* ---------- new version check: reload once when a newer app is published ---------- */
+const APP_VER="20261208152951";
+async function checkVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
+  if(v&&v!==APP_VER&&ls.get("bp_reloaded")!==v){ls.set("bp_reloaded",v);if("serviceWorker" in navigator){const rg=await navigator.serviceWorker.getRegistration();if(rg)await rg.update().catch(()=>{})}location.reload()}}catch(e){}}
+checkVersion();document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkVersion()});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 lockUI();
 })();
