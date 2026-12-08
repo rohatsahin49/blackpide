@@ -474,21 +474,26 @@ function drawApps(){const list=(DATA.apps&&DATA.apps.length?DATA.apps.map(a=>[a.
 function waNum(t){let d=String(t).replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);else if(d.length===10&&d.startsWith("0"))d="33"+d.slice(1);return d}
 function openDaysLeft(){const n=new Date(),y=n.getFullYear(),m=n.getMonth(),last=new Date(y,m+1,0).getDate();const done=revMap()[ymd(n)]!=null;let c=0;
   for(let d=n.getDate()+(done?1:0);d<=last;d++){if(new Date(y,m,d).getDay()!==0)c++}return c}
-const isNewDoc=x=>x.ts&&(Date.now()-new Date(x.ts.length<=16?x.ts+":00":x.ts))<3*864e5;let todoAll=false;
+const isNewDoc=x=>x.ts&&(Date.now()-new Date(x.ts.length<=16?x.ts+":00":x.ts))<3*864e5;let todoAll=false,revSel=null;
 function homeExtra(){const t=TODAY(),R=RES(),now=new Date();const staff=DATA.role==="staff";document.body.classList.toggle("staff",staff);if(staff){const h=new Date().getHours();$("hello").textContent=(h<12?"Günaydın":h<18?"İyi günler":"İyi akşamlar")+" · Blackpide"}
   const pend=R.filter(r=>isPend(r)&&r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   $("pendBox").innerHTML=pend.length?`<h2>Cevap bekliyor · ${pend.length}</h2><div class="card">${pend.map(rcard).join("")}</div>`:"";
   const ton=R.filter(r=>r.date===t&&(r.st==="ok"||r.st==="off")).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
   const nxt=R.filter(r=>r.date>t&&r.st==="ok").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
   $("tonight").innerHTML=ton.length?ton.map(rcard).join(""):`<div class="empty">Bugün için onaylı rezervasyon yok.${nxt?`<br>Sıradaki: <b>${esc(nxt.name)}</b> · ${esc(nxt.n||"?")} kişi · ${esc(dayLabel(nxt.date))} ${esc(nxt.time||"")}`:""}</div>`;
-  if(!staff){const m=revMap(),mk=t.slice(0,7),days=Object.keys(m).filter(k=>k.startsWith(mk));const tot=days.reduce((a,k)=>a+m[k],0);
+  if(!staff){if(!revSel||revSel.slice(0,7)!==t.slice(0,7)||revSel>t)revSel=t;const m=revMap(),mk=t.slice(0,7),days=Object.keys(m).filter(k=>k.startsWith(mk));const tot=days.reduce((a,k)=>a+m[k],0);
     const AYS=["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];const gl=(DATA.revenue||[]).find(r=>r.s===AYS[now.getMonth()]);
     const goal=gl?gl.goal:(DATA.target&&DATA.target.base)||14000,left=openDaysLeft(),need=Math.max(0,goal-tot);const today=m[t];
     $("revHome").innerHTML=`<h2>${esc(AY[now.getMonth()])} cirosu</h2><div class="card revc"><div class="rv1"><b class="num">${eur(tot)}</b><span class="num">/ ${eur(goal)}</span></div>
       <div class="st"><i style="width:${Math.min(100,tot/goal*100)}%;background:var(--orange)"></i></div>
       <div class="s">${days.length?`Günlük ortalama ${eur(tot/days.length)} · `:""}${need?`hedef için kalan ${left} açık günde günde <b>${eur(need/Math.max(1,left))}</b>`:"Bu ayın hedefi tamam!"}</div>
-      <div class="rq"><input id="hRevAmt" type="number" inputmode="decimal" placeholder="${today!=null?"Bugün: "+eur(today)+" · değiştir":"Bugünün cirosu (€)"}"><button id="hRevSave">Kaydet</button></div></div>`;
-    $("hRevSave").onclick=()=>{const v=parseFloat(String($("hRevAmt").value).replace(",","."));if(!(v>=0))return;const mm=revMap();mm[t]=v;lsSet("bp_rev",JSON.stringify(mm));render()}}
+      <div class="dg">${(()=>{const y=now.getFullYear(),mo=now.getMonth(),last=now.getDate();let o="";for(let i=1;i<=last;i++){const k=ymd(new Date(y,mo,i)),sun=new Date(y,mo,i).getDay()===0,val=m[k];
+        o+=`<button class="dd${k===revSel?" sel":""}${val!=null?" has":""}${sun?" sun":""}" data-k="${k}"><small>${GK[new Date(y,mo,i).getDay()]}</small><b>${i}</b><i>${val!=null?Math.round(val):sun?"–":"+"}</i></button>`}return o})()}</div>
+      <div class="rq"><input id="hRevAmt" type="number" inputmode="decimal" placeholder="${revSel===t?"Bugün":dayLabel(revSel)}${m[revSel]!=null?": "+eur(m[revSel])+" · değiştir":" cirosu (€)"}"><button id="hRevSave">Kaydet</button></div>
+      ${m[revSel]!=null?`<button class="more" id="hRevDel">${revSel===t?"Bugünün":dayLabel(revSel)} kaydını sil</button>`:""}</div>`;
+    document.querySelectorAll("#revHome .dd").forEach(b=>b.onclick=()=>{revSel=b.dataset.k;homeExtra();setTimeout(()=>$("hRevAmt").focus(),50)});
+    if($("hRevDel"))$("hRevDel").onclick=()=>{const mm=revMap();delete mm[revSel];lsSet("bp_rev",JSON.stringify(mm));render()};
+    $("hRevSave").onclick=()=>{const v=parseFloat(String($("hRevAmt").value).replace(",","."));if(!(v>=0))return;const mm=revMap();mm[revSel]=v;lsSet("bp_rev",JSON.stringify(mm));const nx=Object.keys(mm);render()}}
   else $("revHome").innerHTML="";
   const rows=[...$("todo").children];rows.forEach((r,i)=>r.hidden=!todoAll&&i>=3);
   $("todoMore").textContent=rows.length>3?(todoAll?"Daha az":"Tümü ("+rows.length+")"):"";$("todoMore").onclick=()=>{todoAll=!todoAll;homeExtra()}}
@@ -531,6 +536,12 @@ html,body{font-size:17px!important}.t{font-size:16px!important}.s{font-size:13.5
 .rq{display:flex;gap:8px;margin-top:12px}.rq input{flex:1;min-width:0;height:46px;border:0;border-radius:12px;background:var(--soft);padding:0 12px;font:inherit}
 .rq button{height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;padding:0 18px}
 #todo>[hidden]{display:none!important}
+.more{display:block;width:100%;border:0;background:none;color:var(--rust);font-weight:600;font-size:14px;padding:12px 0 0;text-align:left}
+.dg{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.dg .dd{border:0;background:var(--soft);border-radius:12px;padding:6px 0 5px;display:flex;flex-direction:column;align-items:center;gap:1px;color:var(--ink)}
+.dg .dd small{font-size:10px;color:var(--muted)}.dg .dd b{font-size:15px}.dg .dd i{font-style:normal;font-size:11px;color:var(--muted);font-weight:600}
+.dg .dd.has{background:light-dark(#FCE6D2,#3A2414)}.dg .dd.has i{color:var(--rust)}.dg .dd.sun{opacity:.55}
+.dg .dd.sel{outline:2px solid var(--orange);outline-offset:-2px}
 .newb{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:var(--orange);border-radius:6px;padding:1px 6px;vertical-align:2px;margin-left:4px}
 .rc .ct a{display:inline-flex;align-items:center;min-height:34px;padding:0 10px;border-radius:10px;background:var(--soft);text-decoration:none;font-weight:500;margin:4px 6px 0 0}
 .rc .act a{min-height:44px!important}
