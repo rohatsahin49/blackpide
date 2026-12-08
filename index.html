@@ -490,10 +490,10 @@ function homeExtra(){const t=TODAY(),R=RES(),now=new Date();const staff=DATA.rol
       <div class="dg">${(()=>{const y=now.getFullYear(),mo=now.getMonth(),last=now.getDate();let o="";for(let i=1;i<=last;i++){const k=ymd(new Date(y,mo,i)),sun=new Date(y,mo,i).getDay()===0,val=m[k];
         o+=`<button class="dd${k===revSel?" sel":""}${val!=null?" has":""}${sun?" sun":""}" data-k="${k}"><small>${GK[new Date(y,mo,i).getDay()]}</small><b>${i}</b><i>${val!=null?Math.round(val):sun?"–":"+"}</i></button>`}return o})()}</div>
       <div class="rq"><input id="hRevAmt" type="number" inputmode="decimal" placeholder="${revSel===t?"Bugün":dayLabel(revSel)}${m[revSel]!=null?": "+eur(m[revSel])+" · değiştir":" cirosu (€)"}"><button id="hRevSave">Kaydet</button></div>
-      ${m[revSel]!=null?`<button class="more" id="hRevDel">${revSel===t?"Bugünün":dayLabel(revSel)} kaydını sil</button>`:""}</div>`;
+      <div class="s" style="margin-top:8px">${(()=>{let q=[];try{q=JSON.parse(localStorage.getItem("bp_kq")||"[]")}catch(e){}const ks=+localStorage.getItem("bp_ksync")||0;return q.length?"⏳ "+q.length+" kayıt tabloya gönderilecek":ks?"✓ Drive’daki Blackpide Kasa tablosuna kaydedildi":""})()}</div>${m[revSel]!=null?`<button class="more" id="hRevDel">${revSel===t?"Bugünün":dayLabel(revSel)} kaydını sil</button>`:""}</div>`;
     document.querySelectorAll("#revHome .dd").forEach(b=>b.onclick=()=>{revSel=b.dataset.k;homeExtra();setTimeout(()=>$("hRevAmt").focus(),50)});
-    if($("hRevDel"))$("hRevDel").onclick=()=>{const mm=revMap();delete mm[revSel];lsSet("bp_rev",JSON.stringify(mm));render()};
-    $("hRevSave").onclick=()=>{const v=parseFloat(String($("hRevAmt").value).replace(",","."));if(!(v>=0))return;const mm=revMap();mm[revSel]=v;lsSet("bp_rev",JSON.stringify(mm));const nx=Object.keys(mm);render()}}
+    if($("hRevDel"))$("hRevDel").onclick=()=>{const mm=revMap();delete mm[revSel];lsSet("bp_rev",JSON.stringify(mm));post({t:"rev",day:revSel,amount:null});render()};
+    $("hRevSave").onclick=()=>{const v=parseFloat(String($("hRevAmt").value).replace(",","."));if(!(v>=0))return;const mm=revMap();mm[revSel]=v;lsSet("bp_rev",JSON.stringify(mm));post({t:"rev",day:revSel,amount:v});const nx=Object.keys(mm);render()}}
   else $("revHome").innerHTML="";
   const rows=[...$("todo").children];rows.forEach((r,i)=>r.hidden=!todoAll&&i>=3);
   $("todoMore").textContent=rows.length>3?(todoAll?"Daha az":"Tümü ("+rows.length+")"):"";$("todoMore").onclick=()=>{todoAll=!todoAll;homeExtra()}}
@@ -694,10 +694,27 @@ async function unlockFaceId(auto){
 async function showApp(){
   const d=await openData(RAW);mode="enter";
   $("lock").classList.remove("on");$("app").classList.add("on");
-  window.BP_SET&&window.BP_SET(d);loadDocs();
+  LASTDATA=d;window.BP_SET&&window.BP_SET(d);loadDocs();kasaSync().catch(()=>{});
   clearInterval(timer);timer=setInterval(()=>{if(!document.hidden)refresh()},10*60*1000);
 }
-async function refresh(){if(!RAW)return;try{const d=await openData(RAW);window.BP_SET&&window.BP_SET(d)}catch(e){}loadDocs()}
+async function refresh(){if(!RAW)return;try{const d=await openData(RAW);LASTDATA=d;window.BP_SET&&window.BP_SET(d)}catch(e){}loadDocs();kasaSync().catch(()=>{})}
+/* ---------- kasa: daily revenue saved to the "Blackpide Kasa" Google Sheet (owner only, signed requests) ---------- */
+const KASA_URL="https://script.google.com/macros/s/AKfycbz5LjMInaNSajE_CVtRxG3EZP2qPKAAzQMB7D6gJsetbtM2oe9xYE8FntTqhChCIblhsw/exec";let LASTDATA=null,kBusy=false;
+const hex=u=>[...new Uint8Array(u)].map(b=>b.toString(16).padStart(2,"0")).join("");
+async function kasaKey(){const a=enc.encode("blackpide-kasa-v1"),b=new Uint8Array(a.length+RAW.length);b.set(a);b.set(RAW,a.length);
+  return crypto.subtle.importKey("raw",enc.encode(hex(await crypto.subtle.digest("SHA-256",b))),{name:"HMAC",hash:"SHA-256"},false,["sign"])}
+const kq=()=>{try{return JSON.parse(ls.get("bp_kq")||"[]")}catch(e){return []}};
+async function kasaSync(){if(kBusy||!RAW||ROLE()!=="owner"||!/^https:/.test(KASA_URL))return;kBusy=true;
+  try{let q=kq();if(!ls.get("bp_kinit")){let m={};try{m=JSON.parse(ls.get("bp_rev")||"{}")}catch(e){}Object.keys(m).forEach(d=>{if(!q.some(x=>x.d===d))q.push({d,v:m[d]})})}
+    const entries=q.map(x=>({d:x.d,v:x.v})),ts=String(Date.now()),k=await kasaKey();
+    const sig=hex(await crypto.subtle.sign("HMAC",k,enc.encode("post|"+ts+"|"+JSON.stringify(entries))));
+    const r=await fetch(KASA_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({ts,entries,sig})});
+    const j=await r.json();if(!j.ok)throw new Error(j.err||"kasa");
+    const sent=new Set(entries.map(x=>x.d+"="+x.v));const rest=kq().filter(x=>!sent.has(x.d+"="+x.v));ls.set("bp_kq",JSON.stringify(rest));ls.set("bp_kinit","1");
+    const m=j.rev||{};rest.forEach(x=>{if(x.v===null)delete m[x.d];else m[x.d]=x.v});ls.set("bp_rev",JSON.stringify(m));ls.set("bp_ksync",String(Date.now()));
+    if(LASTDATA&&window.BP_SET)window.BP_SET(LASTDATA);
+  }finally{kBusy=false}}
+function kasaQueue(d,v){const q=kq().filter(x=>x.d!==d);q.push({d,v});ls.set("bp_kq",JSON.stringify(q));kasaSync().catch(()=>{})}
 /* ---------- documents (encrypted files in docs/) ---------- */
 let DOCS=[],vUrl=null,vFile=null,vGen=0;
 async function loadDocs(){if(!RAW||ROLE()==="staff")return;let t=null;
@@ -748,10 +765,10 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden&&RAW&&$("ap
 /* panel → app bridge */
 window.ReactNativeWebView={postMessage(s){const m=JSON.parse(s);
   if(m.t==="open"){if(/^(tel|mailto):/.test(m.url))location.href=m.url;else window.open(m.url,"_blank","noopener")}
-  else if(m.t==="refresh")refresh();else if(m.t==="doc")openDoc(m.id);else if(m.t==="lock")lockNow()}};
+  else if(m.t==="rev"){kasaQueue(m.day,m.amount==null?null:Number(m.amount))}else if(m.t==="refresh")refresh();else if(m.t==="doc")openDoc(m.id);else if(m.t==="lock")lockNow()}};
 
 /* ---------- new version check: reload once when a newer app is published ---------- */
-const APP_VER="20261208152951";
+const APP_VER="20261208212117";
 async function checkVersion(){try{const r=await fetch("version.txt?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const v=(await r.text()).trim();
   if(v&&v!==APP_VER&&ls.get("bp_reloaded")!==v){ls.set("bp_reloaded",v);if("serviceWorker" in navigator){const rg=await navigator.serviceWorker.getRegistration();if(rg)await rg.update().catch(()=>{})}location.reload()}}catch(e){}}
 checkVersion();document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkVersion()});

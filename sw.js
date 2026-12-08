@@ -1,6 +1,6 @@
 // Blackpide app shell for offline use. Always asks the network first and bypasses the browser's
 // HTTP cache, so a new version reaches the phone on the next open. Encrypted data is fetched by the page.
-const CACHE = "blackpide-v9";
+const CACHE = "blackpide-v10";
 const SHELL = ["./", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: "reload" })).then(r => c.put(u, r)).catch(() => {})))).then(() => self.skipWaiting()));
