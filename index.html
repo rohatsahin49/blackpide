@@ -133,9 +133,12 @@ h2 a,h2 button{font-size:13px;color:var(--rust);text-decoration:none;background:
     </div>
     <div class="tk-next" id="tkNext"></div>
   </div>
+  <div id="pendBox"></div>
+  <h2>Bu akşam</h2><div class="card" id="tonight"></div>
+  <div id="revHome"></div>
   <h2>Önümüzdeki 7 gün <button data-go="res">Tümü</button></h2>
   <div class="week num" id="week"></div>
-  <h2>Yapılacaklar</h2><div class="card todo" id="todo"></div>
+  <div id="todoWrap"><h2>Yapılacaklar <button id="todoMore"></button></h2><div class="card todo" id="todo"></div></div>
   <h2>Son gelenler <button data-go="inbox">Tümü</button></h2><div class="card" id="inHome"></div>
   <h2>Yaklaşan ödemeler <button data-go="more" data-sub="money">Tümü</button></h2><div class="card" id="dueHome"></div>
   <h2>Bu ay</h2><div class="kg" id="kpis"></div>
@@ -327,7 +330,7 @@ function rel(iso){if(!iso)return "";const d=new Date(iso.length<=16?iso+":00":is
 /* ---------- reservation card ---------- */
 function rcard(r){const s=SRC[r.src]||SRC.site;const pend=isPend(r);
   const cu=/^https:\/\/blackpide\.fr\//.test(r.cu||"")?r.cu:"",du=/^https:\/\/blackpide\.fr\//.test(r.du||"")?r.du:"";
-  const ct=[r.tel?`<span>Tel: <a href="tel:${esc(String(r.tel).replace(/\s/g,""))}">${esc(r.tel)}</a></span>`:"",r.mail?`<span><a href="mailto:${esc(r.mail)}">${esc(r.mail)}</a></span>`:"",r.gm?`<span><a href="${safeUrl(r.gm)}" target="_blank" rel="noopener">Mail</a></span>`:""].join("");
+  const ct=[r.tel?`<span><a href="tel:${esc(String(r.tel).replace(/\s/g,""))}">Ara · ${esc(r.tel)}</a></span><span><a href="https://wa.me/${esc(waNum(r.tel))}">WhatsApp</a></span>`:"",r.mail?`<span><a href="mailto:${esc(r.mail)}">${esc(r.mail)}</a></span>`:"",r.gm?`<span><a href="${safeUrl(r.gm)}" target="_blank" rel="noopener">Mail</a></span>`:""].join("");
   return `<div class="rc${pend?" pend":""}"><div class="rt num"><b>${esc(r.time||"—")}</b><small>${esc(GK[parse(r.date).getDay()])}</small></div><div class="rb">
   <div class="nm"><b>${esc(r.name)}</b>${r.n?`<span class="pax num">${esc(r.n)} kişi</span>`:""}<span class="src" style="--c:${s.c}">${esc(s.l)}</span><span class="tag ${esc(r.st||"info")}">${esc(r.lbl||"")}</span></div>
   ${r.note?`<div class="s">${esc(r.note)}</div>`:""}${ct?`<div class="ct">${ct}</div>`:""}
@@ -392,7 +395,7 @@ function render(){const d=DATA,t=TODAY(),now=new Date(),R=RES();
   $("todo").querySelectorAll(".ck").forEach(b=>b.onclick=()=>{const k=d.todo[b.dataset.i].t,m=lsJSON("bp_done");m[k]?delete m[k]:m[k]=1;lsSet("bp_done",JSON.stringify(m));render()});
   /* inbox */
   const IN=(d.inbox||[]).slice().sort((a,b)=>(b.iso||"").localeCompare(a.iso||""));
-  const seen=lsGet("bp_seen")||"";const fresh=IN.filter(x=>(x.iso||"")>seen).length;$("bdIn").textContent=fresh;$("bdIn").classList.toggle("on",fresh>0);
+  const seen=lsGet("bp_seen")||"";const fresh=IN.filter(x=>x.imp&&(x.iso||"")>seen).length;$("bdIn").textContent=fresh;$("bdIn").classList.toggle("on",fresh>0);
   const ib=x=>{const c=CAT[x.cat]||CAT.diger;const u=safeUrl(x.gm);return `<${u?`a href="${u}" target="_blank" rel="noopener"`:"div"} class="ib"><span class="ic" style="--c:${c.c}">${c.i}</span><div style="flex:1"><div class="w"><b>${x.imp?'<i class="imp"></i>':""}${esc(x.who)}</b><span>${esc(rel(x.iso))}</span></div><div class="x">${esc(x.what)}</div></div></${u?"a":"div"}>`};
   $("inHome").innerHTML=IN.slice(0,4).map(ib).join("")||(d.news||[]).slice(0,4).map(n=>`<div class="row"><div style="flex:1"><div class="t">${esc(n.who)}</div><div class="s">${esc(n.what)}</div></div><div class="s">${esc(n.when)}</div></div>`).join("");
   const cats=["all",...Object.keys(CAT).filter(k=>IN.some(x=>x.cat===k))];
@@ -440,13 +443,13 @@ function render(){const d=DATA,t=TODAY(),now=new Date(),R=RES();
   $("costNote").textContent=d.costNote||"";
   $("bank").innerHTML=(d.bank||[]).map(b=>`<div class="due"><div style="flex:1"><div class="t">${esc(b.t)}</div><div class="s">${esc(b.d)}</div></div><div class="amt neg num">${esc(b.a)}</div></div>`).join("");$("bankNote").textContent=d.bankNote||"";
   $("admin").innerHTML=(d.admin||[]).map(a=>`<div class="row"><span class="pt" style="background:${a.st==="ok"?"var(--green)":a.st==="wait"?"var(--orange)":"var(--violet)"}"></span><div><div class="t">${esc(a.t)}</div><div class="s">${esc(a.s)}</div><div class="s"><b>Sıradaki:</b> ${esc(a.next)}</div></div></div>`).join("");
-  drawDocs();drawApps();requestAnimationFrame(charts)}
+  drawDocs();drawApps();homeExtra();requestAnimationFrame(charts)}
 let dQ="";
 function drawDocs(){const all=window.BP_DOCS||[];const fs=["Tümü",...new Set(all.map(x=>x.f))];
   $("folders").innerHTML=fs.map(f=>`<button class="${f===folder?"on":""}" data-f="${esc(f)}">${esc(f)}<span>${f==="Tümü"?all.length:all.filter(x=>x.f===f).length}</span></button>`).join("");
   $("folders").querySelectorAll("button").forEach(b=>b.onclick=()=>{folder=b.dataset.f;drawDocs()});
   const L=all.filter(x=>(folder==="Tümü"||x.f===folder)&&(!dQ||(x.t+" "+x.f).toLocaleLowerCase("tr").includes(dQ)));
-  $("docs").innerHTML=L.map(x=>`<button class="doc" data-id="${esc(x.id)}"><span class="di">${esc((x.mime||"").includes("pdf")?"PDF":"DOSYA")}</span><span style="flex:1;text-align:left"><span class="t" style="display:block">${esc(x.t)}</span><span class="s" style="display:block">${esc(x.f)} · ${esc(x.d)} · ${esc(x.s)}</span></span><span class="chev">›</span></button>`).join("")||`<div class="empty">${all.length?"Bu aramada belge yok.":"Belgeler yükleniyor…"}</div>`;
+  $("docs").innerHTML=L.map(x=>`<button class="doc" data-id="${esc(x.id)}"><span class="di">${esc((x.mime||"").includes("pdf")?"PDF":"DOSYA")}</span><span style="flex:1;text-align:left"><span class="t" style="display:block">${esc(x.t)}${isNewDoc(x)?' <span class="newb">Yeni</span>':""}</span><span class="s" style="display:block">${esc(x.f)} · ${esc(x.d)} · ${esc(x.s)}</span></span><span class="chev">›</span></button>`).join("")||`<div class="empty">${all.length?"Bu aramada belge yok.":"Belgeler yükleniyor…"}</div>`;
   $("docs").querySelectorAll(".doc").forEach(b=>b.onclick=()=>post({t:"doc",id:b.dataset.id}));
   $("docNote").textContent=all.length?all.length+" belge · şifreli olarak saklanıyor · bir belgeye bas, burada açılır":""}
 const APPS=[
@@ -468,6 +471,27 @@ const APPS=[
  ["Pennylane","https://app.pennylane.com/","#2A2AE8","P"]];
 function drawApps(){const list=(DATA.apps&&DATA.apps.length?DATA.apps.map(a=>[a.n,a.u,a.c||"#6B6259",a.i||a.n.slice(0,1)]):APPS);
   $("apps").innerHTML=list.map(([n,u,c,i])=>`<a class="app" href="${safeUrl(u)}"><span class="ai" style="--c:${esc(c)}">${esc(i)}</span><span class="an">${esc(n)}</span></a>`).join("")}
+function waNum(t){let d=String(t).replace(/\D/g,"");if(d.startsWith("00"))d=d.slice(2);else if(d.length===10&&d.startsWith("0"))d="33"+d.slice(1);return d}
+function openDaysLeft(){const n=new Date(),y=n.getFullYear(),m=n.getMonth(),last=new Date(y,m+1,0).getDate();const done=revMap()[ymd(n)]!=null;let c=0;
+  for(let d=n.getDate()+(done?1:0);d<=last;d++){if(new Date(y,m,d).getDay()!==0)c++}return c}
+const isNewDoc=x=>x.ts&&(Date.now()-new Date(x.ts.length<=16?x.ts+":00":x.ts))<3*864e5;let todoAll=false;
+function homeExtra(){const t=TODAY(),R=RES(),now=new Date();const staff=DATA.role==="staff";document.body.classList.toggle("staff",staff);if(staff){const h=new Date().getHours();$("hello").textContent=(h<12?"Günaydın":h<18?"İyi günler":"İyi akşamlar")+" · Blackpide"}
+  const pend=R.filter(r=>isPend(r)&&r.date>=t).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  $("pendBox").innerHTML=pend.length?`<h2>Cevap bekliyor · ${pend.length}</h2><div class="card">${pend.map(rcard).join("")}</div>`:"";
+  const ton=R.filter(r=>r.date===t&&(r.st==="ok"||r.st==="off")).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+  const nxt=R.filter(r=>r.date>t&&r.st==="ok").sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];
+  $("tonight").innerHTML=ton.length?ton.map(rcard).join(""):`<div class="empty">Bugün için onaylı rezervasyon yok.${nxt?`<br>Sıradaki: <b>${esc(nxt.name)}</b> · ${esc(nxt.n||"?")} kişi · ${esc(dayLabel(nxt.date))} ${esc(nxt.time||"")}`:""}</div>`;
+  if(!staff){const m=revMap(),mk=t.slice(0,7),days=Object.keys(m).filter(k=>k.startsWith(mk));const tot=days.reduce((a,k)=>a+m[k],0);
+    const AYS=["Oca","Şub","Mar","Nis","May","Haz","Tem","Ağu","Eyl","Eki","Kas","Ara"];const gl=(DATA.revenue||[]).find(r=>r.s===AYS[now.getMonth()]);
+    const goal=gl?gl.goal:(DATA.target&&DATA.target.base)||14000,left=openDaysLeft(),need=Math.max(0,goal-tot);const today=m[t];
+    $("revHome").innerHTML=`<h2>${esc(AY[now.getMonth()])} cirosu</h2><div class="card revc"><div class="rv1"><b class="num">${eur(tot)}</b><span class="num">/ ${eur(goal)}</span></div>
+      <div class="st"><i style="width:${Math.min(100,tot/goal*100)}%;background:var(--orange)"></i></div>
+      <div class="s">${days.length?`Günlük ortalama ${eur(tot/days.length)} · `:""}${need?`hedef için kalan ${left} açık günde günde <b>${eur(need/Math.max(1,left))}</b>`:"Bu ayın hedefi tamam!"}</div>
+      <div class="rq"><input id="hRevAmt" type="number" inputmode="decimal" placeholder="${today!=null?"Bugün: "+eur(today)+" · değiştir":"Bugünün cirosu (€)"}"><button id="hRevSave">Kaydet</button></div></div>`;
+    $("hRevSave").onclick=()=>{const v=parseFloat(String($("hRevAmt").value).replace(",","."));if(!(v>=0))return;const mm=revMap();mm[t]=v;lsSet("bp_rev",JSON.stringify(mm));render()}}
+  else $("revHome").innerHTML="";
+  const rows=[...$("todo").children];rows.forEach((r,i)=>r.hidden=!todoAll&&i>=3);
+  $("todoMore").textContent=rows.length>3?(todoAll?"Daha az":"Tümü ("+rows.length+")"):"";$("todoMore").onclick=()=>{todoAll=!todoAll;homeExtra()}}
 window.BP_DOCS_SET=function(list){window.BP_DOCS=list||[];drawDocs()};
 
 /* ---------- navigation ---------- */
@@ -501,6 +525,19 @@ document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest
 </script>
 <style>
 /* calmer, more minimal skin */
+html,body{font-size:17px!important}.t{font-size:16px!important}.s{font-size:13.5px!important}
+.revc{padding:16px}.rv1{display:flex;align-items:baseline;gap:8px}.rv1 b{font-size:30px;font-weight:700;letter-spacing:-.02em}.rv1 span{color:var(--muted)}
+.revc .st{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:10px 0 8px;display:flex}.revc .st i{display:block;height:100%}
+.rq{display:flex;gap:8px;margin-top:12px}.rq input{flex:1;min-width:0;height:46px;border:0;border-radius:12px;background:var(--soft);padding:0 12px;font:inherit}
+.rq button{height:46px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:600;padding:0 18px}
+#todo>[hidden]{display:none!important}
+.newb{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:var(--orange);border-radius:6px;padding:1px 6px;vertical-align:2px;margin-left:4px}
+.rc .ct a{display:inline-flex;align-items:center;min-height:34px;padding:0 10px;border-radius:10px;background:var(--soft);text-decoration:none;font-weight:500;margin:4px 6px 0 0}
+.rc .act a{min-height:44px!important}
+nav button{min-height:56px}
+body.staff nav button[data-s=inbox],body.staff nav button[data-s=docs],body.staff nav button[data-s=more],body.staff #todoWrap,body.staff #inHome,body.staff #dueHome,body.staff #revHome{display:none!important}
+body.staff #s-home h2:has(+#inHome),body.staff #s-home h2:has(+#dueHome){display:none!important}
+
 :root{--bg:light-dark(#F7F5F2,#0D0C0B);--card:light-dark(#FFFFFF,#181614);--line:light-dark(#EEE9E2,#26221F);--soft:light-dark(#F0ECE6,#211E1B);--muted:light-dark(#7A7168,#A39A8F)}
 html,body{font-size:16px;letter-spacing:-.005em}
 header{background:light-dark(rgba(247,245,242,.86),rgba(13,12,11,.86));color:var(--ink);backdrop-filter:saturate(1.4) blur(18px);-webkit-backdrop-filter:saturate(1.4) blur(18px);border-bottom:1px solid var(--line)}
@@ -565,17 +602,20 @@ function show(id,on){$(id).hidden=!on}
 
 async function pbkdf(secret,salt,len){const base=await crypto.subtle.importKey("raw",enc.encode(secret),"PBKDF2",false,["deriveBits"]);
   return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:210000},base,len||256))}
-async function keyFromCode(code){const c=code.toUpperCase().replace(/[^A-Z2-7]/g,"");if(c.length!==20)throw new Error("len");return pbkdf(c,enc.encode(SALT_TXT))}
+const normCode=code=>{const c=code.toUpperCase().replace(/[^A-Z2-7]/g,"");if(c.length!==20)throw new Error("len");return c};
+async function keyFromCode(code){return pbkdf(normCode(code),enc.encode(SALT_TXT))}
+async function staffKeyFromCode(code){return pbkdf(normCode(code),enc.encode("blackpide-staff-v1"))}
 async function aesOpen(raw,blob){const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
   return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:blob.slice(0,12)},k,blob.slice(12)))}
 async function aesSeal(raw,data){const k=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,data));const o=new Uint8Array(12+ct.length);o.set(iv);o.set(ct,12);return o}
 
-async function fetchBlob(){
-  try{const r=await fetch("data.enc?t="+Date.now(),{cache:"no-store"});if(r.ok){const t=(await r.text()).trim();if(t){ls.set("bp_enc",t);return t}}}catch(e){}
-  return ls.get("bp_enc");
+const ROLE=()=>V().role||"owner";
+async function fetchBlob(role){const f=(role||ROLE())==="staff"?"data-staff.enc":"data.enc",k="bp_enc_"+(role||ROLE());
+  try{const r=await fetch(f+"?t="+Date.now(),{cache:"no-store"});if(r.ok){const t=(await r.text()).trim();if(t){ls.set(k,t);return t}}}catch(e){}
+  return ls.get(k)||((role||ROLE())==="owner"?ls.get("bp_enc"):null);
 }
-async function openData(raw){const t=await fetchBlob();if(!t)throw new Error("nodata");return JSON.parse(dec.decode(await aesOpen(raw,unb64(t))))}
+async function openData(raw,role){const t=await fetchBlob(role);if(!t)throw new Error("nodata");return JSON.parse(dec.decode(await aesOpen(raw,unb64(t))))}
 
 /* ---------- PIN ---------- */
 function drawDots(){const d=$("pdots");d.innerHTML="";for(let i=0;i<PIN_LEN;i++){const s=document.createElement("span");s.className="dot"+(i<pin.length?" f":"");d.appendChild(s)}}
@@ -594,7 +634,7 @@ async function press(k){
     if(mode==="new"){firstPin=p;mode="confirm";pin="";msg("Şifreyi tekrar gir");setTimeout(drawDots,150);return}
     if(mode==="confirm"){if(p!==firstPin){mode="new";bad("Eşleşmedi. Yeni 6 haneli şifre belirle");return}
       msg("Kaydediliyor…");const salt=crypto.getRandomValues(new Uint8Array(16));const w=await aesSeal(await pbkdf(p,salt),RAW);
-      const v=V();v.pin={s:b64(salt),w:b64(w),f:0};saveV(v);pin="";firstPin="";
+      const v=V();v.pin={s:b64(salt),w:b64(w),f:0};if(!v.role)v.role="owner";saveV(v);pin="";firstPin="";
       if(!v.fid&&window.PublicKeyCredential&&!ls.get("bp_fidskip")){mode="offer";lockUI();msg("Şifre kaydedildi");return}
       await showApp();return}
     /* enter */
@@ -649,7 +689,7 @@ async function showApp(){
 async function refresh(){if(!RAW)return;try{const d=await openData(RAW);window.BP_SET&&window.BP_SET(d)}catch(e){}loadDocs()}
 /* ---------- documents (encrypted files in docs/) ---------- */
 let DOCS=[],vUrl=null,vFile=null,vGen=0;
-async function loadDocs(){if(!RAW)return;let t=null;
+async function loadDocs(){if(!RAW||ROLE()==="staff")return;let t=null;
   try{const r=await fetch("docs/index.enc?t="+Date.now(),{cache:"no-store"});if(r.ok){t=(await r.text()).trim();ls.set("bp_docs",t)}}catch(e){}
   t=t||ls.get("bp_docs");if(!t)return;
   try{DOCS=JSON.parse(dec.decode(await aesOpen(RAW,unb64(t))));window.BP_DOCS_SET&&window.BP_DOCS_SET(DOCS)}catch(e){}}
@@ -687,14 +727,16 @@ $("fidAdd").onclick=async()=>{msg("Face ID…");try{await registerFaceId();mode=
 $("fidSkip").onclick=async()=>{ls.set("bp_fidskip","1");mode="enter";await showApp()};
 $("useCode").onclick=()=>{mode="code";lockUI();msg("Kurulum kodu")};
 $("setup").onsubmit=async e=>{e.preventDefault();msg("Kontrol ediliyor…");
-  try{const raw=await keyFromCode($("code").value);await openData(raw);RAW=raw;$("code").value="";startNewPin();msg("Kod doğru. Şimdi 6 haneli bir şifre belirle")}
+  try{const code=$("code").value;let raw=await keyFromCode(code),role="owner";
+    try{await openData(raw,"owner")}catch(e1){if(e1&&e1.name!=="OperationError")throw e1;ls.del("bp_enc_owner");ls.del("bp_enc");raw=await staffKeyFromCode(code);role="staff";await openData(raw,"staff")}
+    const v=V();if(v.role!==role){saveV({role})}RAW=raw;$("code").value="";startNewPin();msg(role==="staff"?"Personel girişi. Şimdi 6 haneli bir şifre belirle":"Kod doğru. Şimdi 6 haneli bir şifre belirle")}
   catch(err){msg(err&&err.message==="len"?"Kod 20 harf olmalı.":err&&err.name==="OperationError"?"Kod yanlış.":"Olmadı: "+(err&&err.message||err))}};
 document.addEventListener("keydown",e=>{if($("lock").classList.contains("on")&&!$("pinBox").hidden){if(/^[0-9]$/.test(e.key))press(e.key);else if(e.key==="Backspace")press("⌫")}});
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&RAW&&$("app").classList.contains("on"))lockNow();
   });
 /* panel → app bridge */
 window.ReactNativeWebView={postMessage(s){const m=JSON.parse(s);
-  if(m.t==="open")window.open(m.url,"_blank","noopener");
+  if(m.t==="open"){if(/^(tel|mailto):/.test(m.url))location.href=m.url;else window.open(m.url,"_blank","noopener")}
   else if(m.t==="refresh")refresh();else if(m.t==="doc")openDoc(m.id);else if(m.t==="lock")lockNow()}};
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 lockUI();

@@ -38,3 +38,18 @@ ct = AESGCM(key).encrypt(iv, json.dumps(state, ensure_ascii=False, separators=("
 os.makedirs(os.path.dirname(sys.argv[2]) or ".", exist_ok=True)
 open(sys.argv[2], "w").write(base64.b64encode(iv + ct).decode() + "\n")
 print("encrypted", len(ct), "bytes ->", sys.argv[2])
+
+# staff copy: only today + next 7 days of reservations, no money/tax/mail data
+staff_code = re.sub(r"[^A-Z2-7]", "", os.environ.get("BP_STAFF_CODE", "").upper())
+if len(staff_code) == 20:
+    import datetime
+    today = datetime.date.today().isoformat(); until = (datetime.date.today() + datetime.timedelta(days=7)).isoformat()
+    keep = ("id", "src", "date", "time", "name", "n", "st", "lbl", "note", "tel")
+    res = [{k: r[k] for k in keep if k in r} for r in state.get("res", []) if today <= r.get("date", "") <= until and r.get("st") in ("ok", "wait")]
+    staff = {"role": "staff", "updated": state.get("updated"), "updatedIso": state.get("updatedIso"), "res": res}
+    skey = hashlib.pbkdf2_hmac("sha256", staff_code.encode(), b"blackpide-staff-v1", 210000, 32)
+    iv = os.urandom(12)
+    sct = AESGCM(skey).encrypt(iv, json.dumps(staff, ensure_ascii=False).encode(), None)
+    spath = os.path.join(os.path.dirname(sys.argv[2]) or ".", "data-staff.enc")
+    open(spath, "w").write(base64.b64encode(iv + sct).decode() + "\n")
+    print("staff copy:", len(res), "reservations ->", spath)
